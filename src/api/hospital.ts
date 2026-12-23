@@ -548,6 +548,7 @@ export async function getHospitalById(id: string): Promise<Hospital | null> {
  */
 const OLD_SLUG_ALIASES: Record<string, string> = {
   "리움한방병원-강동구": "리움한방병원-강동송파",
+  "라플라스의원": "이에스의원",
 };
 
 /** 상세 조회 (slug 우선, 옛 slug 별칭·옛 id 폴백). 없으면 null
