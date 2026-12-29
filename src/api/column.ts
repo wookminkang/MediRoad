@@ -8,7 +8,12 @@ import type { Column, ColumnFilters, ColumnReviewer } from "@/types/column";
 /**
  * 건강 칼럼 데이터 접근. Supabase env가 설정되면 DB에서, 아니면 mock에서 읽는다.
  * 공개 목록/상세는 published만 노출(draft·hidden 제외). (SEO §1 · ARCHITECTURE §5)
+ * 예약 발행: published라도 published_at이 미래면 그 시각 전까지 노출하지 않는다.
+ * (페이지·목록 캐시가 1시간이라 발행 시각 후 최대 1시간 내 노출)
  */
+
+/** 예약 발행 기준 시각 — published_at이 이 시각 이하인 글만 공개 */
+const nowIso = () => new Date().toISOString();
 
 const DEFAULT_PAGE_SIZE = 12;
 
@@ -127,7 +132,8 @@ export async function getColumns(
     let query = getSupabaseServer()
       .from("columns")
       .select("*", { count: "exact" })
-      .eq("status", "published");
+      .eq("status", "published")
+      .lte("published_at", nowIso());
     if (withKind) query = query.eq("kind", kind);
     query = query
       .order("published_at", { ascending: false })
@@ -178,6 +184,7 @@ export async function getColumnById(id: string): Promise<Column | null> {
     .select("*")
     .eq("id", id)
     .eq("status", "published")
+    .lte("published_at", nowIso())
     .maybeSingle();
 
   if (error) throw error;
@@ -199,11 +206,16 @@ export async function getAllColumnIds(
     .from("columns")
     .select("id")
     .eq("status", "published")
+    .lte("published_at", nowIso())
     .eq("kind", kind);
   if (error && isMissingKindColumn(error)) {
     // 마이그레이션 전: kind 필터 없이(브리핑은 빈 목록처럼 동작)
     if (kind === "briefing") return [];
-    ({ data, error } = await sb.from("columns").select("id").eq("status", "published"));
+    ({ data, error } = await sb
+      .from("columns")
+      .select("id")
+      .eq("status", "published")
+      .lte("published_at", nowIso()));
   }
   if (error) throw error;
   return (data as { id: string }[]).map((r) => r.id);
